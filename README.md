@@ -155,9 +155,12 @@ $body = @{ messages = @(@{ role = 'user'; content = @(
 - **WebP does not work.** On Windows, TensorFold looks for the Linux file name `libwebpdecoder.so.3`.
 - **Video does not work.** This engine does not take video.
 
-Checked: a generated PNG with a red circle, a blue rectangle and the text "SPARK 4711" was described correctly,
-including the text. That run used DFlash2, at 69 tok/s and 3.1 tokens per round. Images were not checked against a
-reference implementation.
+Checked:
+- **PNG:** a generated image with a red circle, a blue rectangle and the text "SPARK 4711" was described correctly,
+  including the text. That run used DFlash2, at 69 tok/s and 3.1 tokens per round.
+- **JPEG:** the same image as JPEG was also described correctly. libjpeg-turbo 3.1.4.1 came from the official
+  installer, which put it in `C:\libjpeg-turbo64`.
+- **Not checked:** images against a reference implementation.
 
 ## How it is built
 
