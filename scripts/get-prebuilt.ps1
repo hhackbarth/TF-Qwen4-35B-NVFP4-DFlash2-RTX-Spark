@@ -48,10 +48,11 @@ Copy-Item $exe (Join-Path $bin 'tensorfold-native.exe.new') -Force
 Move-Item (Join-Path $bin 'tensorfold-native.exe.new') (Join-Path $bin 'tensorfold-native.exe') -Force
 Remove-Item (Join-Path $dst 'bin') -Recurse -Force
 $grammar = Join-Path $dst 'lib\tfgrammar.dll'   # structured output and required tool calls; lib\ beside bin\
-if (Test-Path $grammar) {
+$hasGrammar = Test-Path $grammar
+if ($hasGrammar) {
   New-Item -ItemType Directory -Force (Join-Path $Here 'lib') | Out-Null
   Copy-Item $grammar (Join-Path $Here 'lib\tfgrammar.dll') -Force
   Remove-Item (Join-Path $dst 'lib') -Recurse -Force
 }
-"installed $($r.server) ($Tag) into $bin$(if (Test-Path $grammar) { ' and lib' }); notices in $dst"
+"installed $($r.server) ($Tag) into $bin$(if ($hasGrammar) { ' and lib\tfgrammar.dll' }); notices in $dst"
 & (Join-Path $bin 'tensorfold-native.exe') --version
