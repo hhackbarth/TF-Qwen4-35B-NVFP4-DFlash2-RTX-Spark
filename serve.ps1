@@ -113,9 +113,10 @@ switch ($Action) {
     $s = Get-Server
     if (-not $s) { 'not running'; break }
     $up = (Get-Date) - $s.process.StartTime
-    $ready = try { $null = Invoke-RestMethod "http://127.0.0.1:$($s.state.port)/v1/models" -TimeoutSec 3; 'serving' } catch { 'starting or busy' }
-    "{0}: PID {1}, mode {2}{3}, http://127.0.0.1:{4}/v1, up {5:%d}d {5:hh}h {5:mm}m (log: {6})" -f $ready, $s.state.pid,
-      $s.state.mode, $(if ($s.state.vision) { ' + vision' } else { '' }), $s.state.port, $up, $Log
+    $at = $s.state.host ?? '127.0.0.1'
+    $ready = try { $null = Invoke-RestMethod "http://${at}:$($s.state.port)/v1/models" -TimeoutSec 3; 'serving' } catch { 'starting or busy' }
+    "{0}: PID {1}, mode {2}{3}, http://{4}:{5}/v1, up {6:%d}d {6:hh}h {6:mm}m (log: {7})" -f $ready, $s.state.pid,
+      $s.state.mode, $(if ($s.state.vision) { ' + vision' } else { '' }), $at, $s.state.port, $up, $Log
   }
   'stop' {
     $s = Get-Server
@@ -146,6 +147,13 @@ switch ($Action) {
     }
     if ($Vision) { $serveArgs += '--vision' }
     $serveArgs += $Extra
+    # Where to reach it: the address after --host (a wildcard means every interface, this machine's included).
+    $at = '127.0.0.1'
+    for ($i = 0; $i -lt $Extra.Count; $i++) {
+      if ($Extra[$i] -eq '--host' -and $i + 1 -lt $Extra.Count) { $at = $Extra[$i + 1] }
+      elseif ($Extra[$i] -like '--host=*') { $at = $Extra[$i].Substring(7) }
+    }
+    if ($at -in '0.0.0.0', '::', '[::]') { $at = '127.0.0.1' }
     $quoted = ($serveArgs | ForEach-Object { if ("$_" -match '\s') { '"' + $_ + '"' } else { "$_" } }) -join ' '
     # cmd /c gives the server its own console (for Ctrl+Break) and sends its output to serve.log.
     $cmdLine = "/c `"title TensorFold Qwen4-35B-A3B :$Port & `"$Bin`" $quoted > `"$Log`" 2>&1`""
@@ -168,11 +176,11 @@ switch ($Action) {
       $server = Get-CimInstance Win32_Process -Filter "ParentProcessId=$($wrapper.Id) and Name='tensorfold-native.exe'"
     }
     if (-not $server) { Get-Content $Log -Tail 15 -ErrorAction SilentlyContinue; throw 'the server did not start' }
-    @{ pid = $server.ProcessId; port = $Port; mode = $Mode; vision = [bool]$Vision } | ConvertTo-Json | Set-Content $State
+    @{ pid = $server.ProcessId; host = $at; port = $Port; mode = $Mode; vision = [bool]$Vision } | ConvertTo-Json | Set-Content $State
     for ($i = 0; $i -lt 300; $i++) {
       try {
-        $null = Invoke-RestMethod "http://127.0.0.1:$Port/v1/models" -TimeoutSec 2
-        "serving ($Mode$(if ($Vision) { ' + vision' })) on http://127.0.0.1:$Port/v1  (log: $Log)"
+        $null = Invoke-RestMethod "http://${at}:$Port/v1/models" -TimeoutSec 2
+        "serving ($Mode$(if ($Vision) { ' + vision' })) on http://${at}:$Port/v1  (log: $Log)"
         if ($Vision) {
           $refused = Select-String -Path $Log -Pattern 'JPEG images are refused|JPEG images need' -Quiet
           "images: PNG yes; JPEG {0}; WebP no (not on Windows)" -f $(if ($refused) { 'no (needs libjpeg-turbo 3.1.4.1, see README)' } else { 'yes' })

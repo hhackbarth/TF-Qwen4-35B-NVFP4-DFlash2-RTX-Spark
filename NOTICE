@@ -14,6 +14,11 @@ notices in THIRD_PARTY_NOTICES.md.
 The release archives contain tensorfold-native.exe. It is built from that source with the patches applied, and its
 CUDA kernels are compiled by NVIDIA's nvcc. The archives also carry TensorFold's LICENSES/ directory.
 
+The archives also contain tfgrammar.dll: TensorFold's grammar library compiled with xgrammar v0.2.8
+(https://github.com/mlc-ai/xgrammar, Apache-2.0, Copyright (c) 2024 by XGrammar Contributors) and the headers it
+bundles, dlpack (Apache-2.0) and picojson (BSD-2-Clause, licence text in THIRD_PARTY_NOTICES.md). xgrammar's and
+dlpack's licences and xgrammar's NOTICE are in the archives' LICENSES/.
+
 The scripts download, and this repository does not redistribute: TensorFold's source, Zig 0.17.0, NVIDIA's CUDA
 compiler (in WSL) and, for image input, NVIDIA's cuBLAS and CUDA runtime libraries, which are covered by the NVIDIA
 CUDA EULA. No model weights are distributed here.

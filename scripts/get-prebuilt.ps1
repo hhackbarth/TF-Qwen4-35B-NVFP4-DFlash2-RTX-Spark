@@ -3,8 +3,8 @@
 Install the prebuilt server from this repository's GitHub release, instead of building it with scripts\build.ps1.
 You need neither WSL nor a compiler.
 
-The archive is checked against the SHA-256 recorded in releases.json. tensorfold-native.exe goes into bin\, and the
-archive's BUILD-INFO.txt and licence notices go into build\prebuilt\.
+The archive is checked against the SHA-256 recorded in releases.json. tensorfold-native.exe goes into bin\,
+tfgrammar.dll into lib\, and the archive's BUILD-INFO.txt and licence notices into build\prebuilt\.
 
   scripts\get-prebuilt.ps1 [-Tag v1.0] [-Repo owner/name] [-Zip archive.zip]
 
@@ -47,5 +47,11 @@ New-Item -ItemType Directory -Force $bin | Out-Null
 Copy-Item $exe (Join-Path $bin 'tensorfold-native.exe.new') -Force
 Move-Item (Join-Path $bin 'tensorfold-native.exe.new') (Join-Path $bin 'tensorfold-native.exe') -Force
 Remove-Item (Join-Path $dst 'bin') -Recurse -Force
-"installed $($r.server) ($Tag) into $bin; notices in $dst"
+$grammar = Join-Path $dst 'lib\tfgrammar.dll'   # structured output and required tool calls; lib\ beside bin\
+if (Test-Path $grammar) {
+  New-Item -ItemType Directory -Force (Join-Path $Here 'lib') | Out-Null
+  Copy-Item $grammar (Join-Path $Here 'lib\tfgrammar.dll') -Force
+  Remove-Item (Join-Path $dst 'lib') -Recurse -Force
+}
+"installed $($r.server) ($Tag) into $bin$(if (Test-Path $grammar) { ' and lib' }); notices in $dst"
 & (Join-Path $bin 'tensorfold-native.exe') --version

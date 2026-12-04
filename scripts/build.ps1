@@ -14,7 +14,8 @@ patches/, and the build stops if the kernels' source tree is not the Windows che
   -SkipFatbins  reuse build\fatbin-a3b as it is
   -Distro       the WSL distribution (an Ubuntu on arm64; wsl -l -v lists them)
 
-Results: bin\tensorfold-native.exe (the server) and bin\tf-cuda-test.exe (GPU tests: info, smoke, glue, ...).
+Results: bin\tensorfold-native.exe (the server), bin\tf-cuda-test.exe (GPU tests: info, smoke, glue, ...) and
+lib\tfgrammar.dll (structured output and required tool calls; built from xgrammar v0.2.8).
 #>
 param([switch]$InstallNvcc, [switch]$SkipFatbins, [string]$Distro = 'Ubuntu')
 $ErrorActionPreference = 'Stop'
@@ -83,6 +84,22 @@ foreach ($exe in 'native\bin\tensorfold-native.exe', 'bin\tf-cuda-test.exe') {
   Copy-Item $src "$dst.new" -Force
   Move-Item "$dst.new" $dst -Force
 }
+
+# 5. The grammar library for structured output and required or named tool calls: TensorFold's tf_grammar.cc with
+#    xgrammar v0.2.8, compiled by Zig. The server loads it from lib\ beside bin\.
+$xg = Join-Path $Build 'xgrammar'
+if (-not (Test-Path (Join-Path $xg '.git'))) {
+  git clone -q -c core.autocrlf=false -c advice.detachedHead=false --branch v0.2.8 --recurse-submodules https://github.com/mlc-ai/xgrammar $xg
+  if ($LASTEXITCODE -ne 0) { throw 'cloning xgrammar failed' }
+}
+Push-Location $tf
+try {
+  & $zig build grammar "-Dxgrammar=$xg" --prefix zig-out-a3b
+  if ($LASTEXITCODE -ne 0) { throw 'zig build grammar failed' }
+} finally { Pop-Location }
+$lib = Join-Path $Here 'lib'
+New-Item -ItemType Directory -Force $lib | Out-Null
+Copy-Item (Join-Path $tf 'zig-out-a3b\native\lib\tfgrammar.dll') $lib -Force
 "built in $([int]$sw.Elapsed.TotalSeconds) s"
 & (Join-Path $Bin 'tensorfold-native.exe') --version
 & (Join-Path $Bin 'tf-cuda-test.exe') info

@@ -77,9 +77,9 @@ prompts are about 2.2k and 16k tokens):
 With the prebuilt server from this repository's releases (no WSL or compiler needed):
 
 ```powershell
-git clone <this repository> TF-Qwen4-35B-NVFP4-DFlash2-RTX-Spark
+git clone https://github.com/hhackbarth/TF-Qwen4-35B-NVFP4-DFlash2-RTX-Spark
 cd TF-Qwen4-35B-NVFP4-DFlash2-RTX-Spark
-scripts\get-prebuilt.ps1           # tensorfold-native.exe from the newest release, SHA-256 checked
+scripts\get-prebuilt.ps1           # the server and its grammar library from the newest release, SHA-256 checked
 scripts\download-models.ps1        # 45 GiB; a re-run resumes, -Verify checks the SHA-256s
 .\serve.ps1 start                  # http://127.0.0.1:8000/v1
 ```
@@ -116,7 +116,7 @@ To turn thinking off, send `"chat_template_kwargs": {"enable_thinking": false}` 
 | `-Vision` | Also load the image tower (see [Images](#images)). |
 | `-Port`, `-Context` | Default 8000 and 65,536 tokens per stream. The `PORT` and `CONTEXT` environment variables also set them. |
 | `MODELS` | Environment variable: the checkpoint folder (default `models\`). |
-| `-- ...` | Passed on to `tensorfold-native serve`. For example, `-- --host 0.0.0.0` listens beyond this machine (add `--api-key`). |
+| `-- ...` | Passed on to `tensorfold-native serve`. For example, `-- --host 172.20.128.1` listens on the WSL switch (WSL in NAT mode reaches it there), and `-- --host 0.0.0.0` listens beyond this machine (add `--api-key`). |
 
 - **The server runs in its own minimized console window** and writes `serve.log`.
 - **`stop` drains before exiting.** It sends that console Ctrl+Break. The server takes Ctrl+Break like Ctrl+C: it
@@ -175,12 +175,16 @@ tools as its host compiler. This recipe avoids both:
    it installs no driver, because WSL uses the Windows driver.
 2. [`scripts/build.ps1`](scripts/build.ps1) checks out and patches the same commit on Windows. It stops if the source
    tree differs from the kernels' tree, then builds the server with Zig 0.17.0 and embeds the kernels (`-Dfatbins`).
+3. It then builds TensorFold's grammar library, `lib\tfgrammar.dll`, from [xgrammar](https://github.com/mlc-ai/xgrammar)
+   v0.2.8, also with Zig, in about 30 seconds. The library enables structured output (`response_format` with
+   `json_schema` or `json_object`) and required or named `tool_choice`. Without it, those requests get HTTP 400.
 
-It produces `bin\tensorfold-native.exe` (the server) and `bin\tf-cuda-test.exe` (the GPU tests). A fresh build took
-12 minutes: 4 for the kernels, 8 for the server.
+It produces `bin\tensorfold-native.exe` (the server), `bin\tf-cuda-test.exe` (the GPU tests) and `lib\tfgrammar.dll`.
+A fresh build took 12 minutes: 4 for the kernels, 8 for the server.
 
 **Releases.** [`scripts/make-release.ps1`](scripts/make-release.ps1)` -Tag vX.Y` packages the built server.
-- The archive holds the server, `BUILD-INFO.txt` (source tree, compiler versions, SHA-256) and the licence notices.
+- The archive holds the server, the grammar library, `BUILD-INFO.txt` (source tree, compiler versions, SHA-256) and
+  the licence notices.
 - The script records the archive's SHA-256 in [`releases.json`](releases.json); `get-prebuilt.ps1` checks downloads
   against it.
 - Commit `releases.json` first, then publish that exact archive:
@@ -196,6 +200,9 @@ the patches out as CRLF, and `git am` would then fail.
   identical to `--no-drafts` on seven prompts: code, maths, factual, translation, essay, and 2.3k- and 15k-token
   summaries. Each prompt also gives the same tokens run alone and run concurrently with the other six. The check is
   [`scripts/greedy-check.py`](scripts/greedy-check.py), which compares the server's hash of the generated token ids.
+- **Structured output and required tool calls work.** `tool_choice: "required"` returned a valid call, and
+  `response_format` with a strict JSON schema returned schema-conforming JSON. tool-eval-bench's TC-45 (`tool_choice`
+  required) passes.
 - **Essay replies match the DGX Spark exactly.** Greedy and both seeded sampled passes have the same token hashes as
   the DGX Spark recipe's raw rows, with every draft mode. The Rust prompt's replies differ from those rows; Windows gives
   the same tokens across modes and runs, so this is not noise. The harness that wrote those rows is not published, and
@@ -209,8 +216,6 @@ the patches out as CRLF, and `git am` would then fail.
   families' kernels do (`experts3.cu`). Use this build for this model only.
 - **There is no memory check before loading.** Windows reports only the RAM not given to the GPU, so `serve.ps1`
   shows the GPU's free memory instead, and the engine checks against the GPU's memory pool itself.
-- **Structured output and `tool_choice: "required"` return HTTP 400.** They need TensorFold's `tfgrammar.dll`, which
-  is built from xgrammar and not part of this recipe. Plain tool calls work. The DGX Spark recipe has the same gap.
 - **Two upstream tools are not built.** `tf-muse` and `tf-qwen3-asr` use Linux-only socket code and do not compile for
   Windows. They are not needed here.
 - **The original recipe's model limits apply.** The MTP head stays loaded beside the drafter, activations run in BF16,
@@ -231,6 +236,8 @@ the patches out as CRLF, and `git am` would then fail.
   DFlash2 drafter (trained with SpecForge).
 - **NVIDIA** for the CUDA compiler, cuBLAS and the driver. They are downloaded by the scripts under NVIDIA's terms and
   are not redistributed here.
+- **[xgrammar](https://github.com/mlc-ai/xgrammar)** (Apache-2.0), with [dlpack](https://github.com/dmlc/dlpack)
+  (Apache-2.0) and [picojson](https://github.com/kazuho/picojson) (BSD-2-Clause), inside `tfgrammar.dll`.
 - **[Zig](https://ziglang.org)**, the [Hugging Face Hub CLI](https://github.com/huggingface/huggingface_hub) and
   [libjpeg-turbo](https://libjpeg-turbo.org).
 - The DGX Spark recipe credits [SGLang](https://github.com/sgl-project/sglang) and

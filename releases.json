@@ -1,9 +1,10 @@
 {
   "v1.0": {
     "asset": "tensorfold-native-qwen4-35b-a3b-windows-arm64-v1.0.zip",
-    "sha256": "00d3abe07b26562ee2986426149951ce95a48df16113b9452112f588b894734f",
+    "sha256": "1835158ae957833ba5c8a80f92e310d010bc1655a988c5e3f902505b2d256778",
     "server": "tensorfold-native 1.3.8",
     "tree": "6951d8ac87b6e253b7b0f8c74ffea0c802b1a7c3",
-    "exe_sha256": "5655dc68beb5ae646925651072442856de8fa922be0f6072a398abe327fa4fce"
+    "exe_sha256": "5655dc68beb5ae646925651072442856de8fa922be0f6072a398abe327fa4fce",
+    "grammar_sha256": "d017c1f6513e8ed3c08d4876eeeae40dc8a46911ca1015eacc4f1efd4f6775bc"
   }
 }
