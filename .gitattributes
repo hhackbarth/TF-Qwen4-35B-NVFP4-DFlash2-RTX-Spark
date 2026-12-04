@@ -1,0 +1,7 @@
+# The patches must stay byte for byte as written (LF): `git am` matches them against TensorFold's LF sources, and
+# Git for Windows' default core.autocrlf=true would otherwise check them out as CRLF.
+*.patch -text
+# Run inside Linux (WSL).
+*.sh text eol=lf
+# Run by cmd.exe.
+*.cmd text eol=crlf

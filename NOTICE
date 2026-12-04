@@ -1,0 +1,22 @@
+TF-Qwen4-35B-NVFP4-DFlash2-RTX-Spark
+A recipe for serving Qwen4-35B-A3B (NVFP4) with its DFlash2 drafter natively on Windows 11 on Arm (NVIDIA RTX Spark,
+N1X), with TensorFold.
+Copyright 2026 H. Hackbarth
+
+The patches in patches/ are by drowzeys, from https://github.com/drowzeys/keys-TF-Qwen4-35B-NVFP4-DFlash2-DGX-Spark
+(Apache-2.0), and are included unchanged. scripts/bench.py comes from the same repository; its header notes what
+was changed here.
+
+The patches modify TensorFold (https://github.com/ashhart/TensorFold, Apache-2.0, Copyright 2026 TensorFold
+contributors) at commit c05d9ff3. TensorFold's own NOTICE is reproduced in NOTICE-TensorFold and its third-party
+notices in THIRD_PARTY_NOTICES.md.
+
+The release archives contain tensorfold-native.exe. It is built from that source with the patches applied, and its
+CUDA kernels are compiled by NVIDIA's nvcc. The archives also carry TensorFold's LICENSES/ directory.
+
+The scripts download, and this repository does not redistribute: TensorFold's source, Zig 0.17.0, NVIDIA's CUDA
+compiler (in WSL) and, for image input, NVIDIA's cuBLAS and CUDA runtime libraries, which are covered by the NVIDIA
+CUDA EULA. No model weights are distributed here.
+
+This repository is an independent recipe. It is not affiliated with or endorsed by the TensorFold project, drowzeys,
+the Qwen team, RadixArk, MSI or NVIDIA.
