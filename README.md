@@ -3,8 +3,8 @@
 Serves [`RadixArk/Qwen4-35B-A3B-NVFP4`](https://huggingface.co/RadixArk/Qwen4-35B-A3B-NVFP4) with the
 [`RadixArk/Qwen4-35B-A3B-Dflash2`](https://huggingface.co/RadixArk/Qwen4-35B-A3B-Dflash2) drafter on an NVIDIA RTX
 Spark (N1X, `sm_121`) running Windows 11 on Arm. It uses the [TensorFold](https://github.com/ashhart/TensorFold) native
-CUDA engine and exposes an OpenAI-compatible API on port 8000. Text input works out of the box; image input needs two
-extra downloads (see [Images](#images)).
+CUDA engine and exposes an OpenAI-compatible API on port 8000. It takes text and images; images need NVIDIA's cuBLAS,
+one extra download (see [Images](#images)).
 
 This is a Windows port of drowzeys'
 [DGX Spark recipe](https://github.com/drowzeys/keys-TF-Qwen4-35B-NVFP4-DFlash2-DGX-Spark). Upstream TensorFold
@@ -81,7 +81,8 @@ git clone https://github.com/hhackbarth/TF-Qwen4-35B-NVFP4-DFlash2-RTX-Spark
 cd TF-Qwen4-35B-NVFP4-DFlash2-RTX-Spark
 scripts\get-prebuilt.ps1           # the server and its grammar library from the newest release, SHA-256 checked
 scripts\download-models.ps1        # 45 GiB; a re-run resumes, -Verify checks the SHA-256s
-.\serve.ps1 start                  # http://127.0.0.1:8000/v1
+scripts\get-cuda-libs.ps1          # NVIDIA's cuBLAS for image input, about 270 MB
+.\serve.ps1 start                  # http://127.0.0.1:8000/v1, text and images
 ```
 
 Or build the server yourself, in place of `get-prebuilt.ps1`
@@ -105,7 +106,7 @@ To turn thinking off, send `"chat_template_kwargs": {"enable_thinking": false}` 
 ## serve.ps1
 
 ```text
-.\serve.ps1 start [-Mode dflash2|mtp|plain] [-Vision] [-Port 8000] [-Context 65536] [-- extra serve flags]
+.\serve.ps1 start [-Mode dflash2|mtp|plain] [-NoVision] [-Port 8000] [-Context 65536] [-- extra serve flags]
 .\serve.ps1 status
 .\serve.ps1 stop
 ```
@@ -113,7 +114,7 @@ To turn thinking off, send `"chat_template_kwargs": {"enable_thinking": false}` 
 | | |
 |---|---|
 | `-Mode` | `dflash2` (default): the DFlash2 drafter. `mtp`: the checkpoint's own MTP head. `plain`: no drafts. |
-| `-Vision` | Also load the image tower (see [Images](#images)). |
+| `-NoVision` | Text only: skip the image tower. By default it loads once `scripts\get-cuda-libs.ps1` has run; without cuBLAS the server starts text-only and says so. `-Vision` insists on images. |
 | `-Port`, `-Context` | Default 8000 and 65,536 tokens per stream. The `PORT` and `CONTEXT` environment variables also set them. |
 | `MODELS` | Environment variable: the checkpoint folder (default `models\`). |
 | `-- ...` | Passed on to `tensorfold-native serve`. For example, `-- --host 172.20.128.1` listens on the WSL switch (WSL in NAT mode reaches it there), and `-- --host 0.0.0.0` listens beyond this machine (add `--api-key`). |
@@ -132,8 +133,11 @@ tower on cuBLASLt, which the NVIDIA driver does not include.
 
 ```powershell
 scripts\get-cuda-libs.ps1          # once: cuBLAS + cudart for windows-arm64 from NVIDIA (about 270 MB)
-.\serve.ps1 start -Vision
+.\serve.ps1 start                  # loads the image tower from now on; -NoVision skips it
 ```
+
+The tower changes neither text replies nor speed. With it loaded, the seven greedy check prompts give the same token
+hashes as without it. In side-by-side runs, decode and prefill speeds matched within run-to-run noise.
 
 Images go in as OpenAI `image_url` parts holding a data URL (not a web or file address); up to 4 per request:
 
@@ -149,7 +153,7 @@ $body = @{ messages = @(@{ role = 'user'; content = @(
 - **JPEG needs libjpeg-turbo 3.1.4.1, exactly that release.** TensorFold checks it, so that pixels match the Pillow
   the model was prepared with. Install the official
   [`libjpeg-turbo-3.1.4.1-vc-arm64.exe`](https://github.com/libjpeg-turbo/libjpeg-turbo/releases/tag/3.1.4.1)
-  (it needs administrator rights), or put its `turbojpeg.dll` into `lib\`. `serve.ps1 -Vision` finds it there or in
+  (it needs administrator rights), or put its `turbojpeg.dll` into `lib\`. `serve.ps1` finds it there or in
   `C:\libjpeg-turbo*\bin`, and says after starting whether JPEG is on. Other `turbojpeg.dll` releases on the `PATH`
   (GStreamer ships one) are refused.
 - **WebP does not work.** On Windows, TensorFold looks for the Linux file name `libwebpdecoder.so.3`.
@@ -194,7 +198,7 @@ Checked:
 To repeat it, start the server reachable from WSL, then run tool-eval-bench in WSL:
 
 ```powershell
-.\serve.ps1 start -Port 8001 -Context 131072 -- --host 172.20.128.1   # the Windows address on the WSL switch
+.\serve.ps1 start -Port 8001 -Context 131072 -NoVision -- --host 172.20.128.1   # the Windows address on the WSL switch
 ```
 
 ```sh

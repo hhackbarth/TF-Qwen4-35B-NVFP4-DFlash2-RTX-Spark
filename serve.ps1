@@ -2,12 +2,13 @@
 <#
 Start, check or stop the OpenAI-compatible server for Qwen4-35B-A3B (NVFP4) with its DFlash2 drafter.
 
-  .\serve.ps1 start [-Mode dflash2|mtp|plain] [-Vision] [-Port 8000] [-Context 65536] [-- extra serve flags]
+  .\serve.ps1 start [-Mode dflash2|mtp|plain] [-NoVision] [-Port 8000] [-Context 65536] [-- extra serve flags]
   .\serve.ps1 status
   .\serve.ps1 stop
 
   -Mode     dflash2 (default): the DFlash2 drafter; mtp: the checkpoint's own MTP head; plain: no drafts
-  -Vision   also load the checkpoint's image tower, for image input (run scripts\get-cuda-libs.ps1 once first)
+  -NoVision text only: skip the checkpoint's image tower (1.5 GiB of GPU memory). By default it loads whenever
+            scripts\get-cuda-libs.ps1 has fetched the cuBLAS it runs on; -Vision insists on it.
   -Port     default 8000, or the PORT environment variable
   -Context  tokens per stream, default 65536, or the CONTEXT environment variable
   after --  passed on to `tensorfold-native serve`, for example `-- --host 0.0.0.0` to listen beyond this machine
@@ -20,6 +21,7 @@ param(
   [Parameter(Position = 0)][ValidateSet('start', 'status', 'stop')][string]$Action = 'status',
   [ValidateSet('dflash2', 'mtp', 'plain')][string]$Mode = 'dflash2',
   [switch]$Vision,
+  [switch]$NoVision,
   [int]$Port = $(if ($env:PORT) { [int]$env:PORT } else { 8000 }),
   [int]$Context = $(if ($env:CONTEXT) { [int]$env:CONTEXT } else { 65536 }),
   [Parameter(ValueFromRemainingArguments = $true)][string[]]$Extra = @()
@@ -131,10 +133,17 @@ switch ($Action) {
     'stopped'
   }
   'start' {
+    if ($Vision -and $NoVision) { throw '-Vision and -NoVision exclude each other' }
     if ($s = Get-Server) { throw "already running (PID $($s.state.pid), port $($s.state.port)): .\serve.ps1 stop first" }
     if (-not (Test-Path $Bin)) { throw "no ${Bin}: run scripts\build.ps1 first" }
     if ($owner = Get-PortOwner $Port) { throw "port $Port is in use: $owner. Pick another with -Port or PORT." }
-    if ($Vision -and -not (Test-Path (Join-Path $CudaLibs 'cublasLt64_13.dll'))) { throw "-Vision needs cuBLAS: run scripts\get-cuda-libs.ps1 first" }
+    # Images are on by default once cuBLAS is there; -NoVision turns them off, -Vision insists on them.
+    $haveCublas = Test-Path (Join-Path $CudaLibs 'cublasLt64_13.dll')
+    if ($Vision -and -not $haveCublas) { throw "-Vision needs cuBLAS: run scripts\get-cuda-libs.ps1 first" }
+    if (-not $NoVision -and -not $haveCublas) {
+      Write-Warning 'starting without image input: run scripts\get-cuda-libs.ps1 once for the cuBLAS it needs (-NoVision skips this note)'
+    }
+    $Vision = [switch](-not $NoVision -and $haveCublas)
     if (-not (Test-Path (Join-Path $Models 'serve\config.json'))) { Initialize-ServeDir }
     # The engine admits against the GPU's own (WDDM) memory pool; Windows' RAM figure excludes what the GPU was given.
     $smi = & nvidia-smi -i 0 --query-gpu=memory.total,memory.used --format=csv,noheader,nounits 2>$null | Select-Object -First 1
