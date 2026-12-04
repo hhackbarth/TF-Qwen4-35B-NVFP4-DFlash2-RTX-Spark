@@ -43,3 +43,8 @@ machine, the same binary gave the `msi-max/` figures.
 
 The token hashes in `greedy-*` do not depend on speed: all seven prompts gave one hash each across the three modes,
 solo and concurrent.
+
+## `tool-eval-bench/`
+
+tool-eval-bench 3.2.0's own reports for its hard-mode suite at temperatures 0.0, 0.5 and 1.0, as written by the tool.
+Only the host-name line was replaced. The settings are in each report's header and in the main README.

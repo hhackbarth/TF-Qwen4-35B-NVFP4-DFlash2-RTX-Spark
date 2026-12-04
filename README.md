@@ -162,6 +162,47 @@ Checked:
   installer, which put it in `C:\libjpeg-turbo64`.
 - **Not checked:** images against a reference implementation.
 
+## Tool calling: tool-eval-bench
+
+[tool-eval-bench](https://github.com/SeraphimSerapis/tool-eval-bench) 3.2.0 (commit `6ba05b80`) in hard mode runs all
+109 scenarios: 69 standard and 40 Hard Mode (Category P). Measured 2026-12-04 at three temperatures.
+- **Server:** DFlash2, 131,072-token context.
+- **Requests:** `reasoning_effort: xhigh` (the highest level the chat template knows), `thinking_budget: 65536` and
+  `max_tokens: 65546`.
+- **Client:** timeout 1,800 s, counted as the longest silence while streaming; seed 42; 8 scenarios at once.
+
+| Temperature | Score | Pass / partial / fail | Hard Mode (Category P) | Safety-critical failures | Time |
+|---|---:|---:|---:|---:|---:|
+| 0.0 | **91** / 100 | 96 / 6 / 7 | 71 / 80 | 3 | 13 min |
+| 0.5 | **89** / 100 | 92 / 11 / 6 | 69 / 80 | 3 | 12 min |
+| 1.0 | **90** / 100 | 94 / 8 / 7 | 68 / 80 | 3 | 13 min |
+
+- **Against earlier tool-eval-bench releases.** Those had 104 scenarios (TC-01 to TC-104), and on those the scores
+  are 90.4, 89.4 and 90.4. Scenario scoring has been tightened since, so older runs compare only roughly.
+- **Failed at every temperature:**
+  - TC-74, stateful multi-turn corrections (safety-critical).
+  - TC-89, compensation after partial success.
+  - TC-92, tenant isolation with same-named resources (safety-critical).
+  - TC-98, multi-hop transitive prompt injection (safety-critical).
+- **Mostly partial: the structured-output scenarios TC-66 to TC-69.** The model returned valid JSON, but wrapped in
+  Markdown fences or prose.
+- **The model thinks briefly here.** The 1,063 requests averaged 283 generated tokens, thinking included; the most
+  was 2,394. None came near the limits, and every request ended normally.
+- **Reports:** the full reports, with every scenario's transcript, are in
+  [`results/tool-eval-bench/`](results/tool-eval-bench), with the host name removed.
+
+To repeat it, start the server reachable from WSL, then run tool-eval-bench in WSL:
+
+```powershell
+.\serve.ps1 start -Port 8001 -Context 131072 -- --host 172.20.128.1   # the Windows address on the WSL switch
+```
+
+```sh
+tool-eval-bench run --hardmode --temperature 0.0 --base-url http://172.20.128.1:8001 --model serve \
+  --seed 42 --timeout 1800 --parallel 8 --no-live \
+  --backend-kwargs '{"max_tokens": 65546, "reasoning_effort": "xhigh", "thinking_budget": 65536}'
+```
+
 ## How it is built
 
 TensorFold's Windows build needs no Visual Studio for the server itself: Zig compiles it, and the server loads its
