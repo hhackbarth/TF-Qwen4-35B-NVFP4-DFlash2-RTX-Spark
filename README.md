@@ -106,7 +106,7 @@ To turn thinking off, send `"chat_template_kwargs": {"enable_thinking": false}` 
 ## serve.ps1
 
 ```text
-.\serve.ps1 start [-Mode dflash2|mtp|plain] [-NoVision] [-Port 8000] [-Context 65536] [-- extra serve flags]
+.\serve.ps1 start [-Mode dflash2|mtp|plain] [-NoVision] [-Port 8000] [-Context 65536] [-Parallel N] [-- extra serve flags]
 .\serve.ps1 status
 .\serve.ps1 stop
 ```
@@ -115,7 +115,9 @@ To turn thinking off, send `"chat_template_kwargs": {"enable_thinking": false}` 
 |---|---|
 | `-Mode` | `dflash2` (default): the DFlash2 drafter. `mtp`: the checkpoint's own MTP head. `plain`: no drafts. |
 | `-NoVision` | Text only: skip the image tower. By default it loads once `scripts\get-cuda-libs.ps1` has run; without cuBLAS the server starts text-only and says so. `-Vision` insists on images. |
-| `-Port`, `-Context` | Default 8000 and 65,536 tokens per stream. The `PORT` and `CONTEXT` environment variables also set them. |
+| `-Port`, `-Context` | Default 8000 and 65,536 tokens per stream; up to 1,048,576 (see [Long context](#long-context)). The `PORT` and `CONTEXT` environment variables also set them. |
+| `-Parallel` | Streams, i.e. requests served at once. Default: as many as fit, up to 8. The `PARALLEL` environment variable also sets it. |
+| `serve.local.json` | This machine's defaults, beside `serve.ps1` and not committed, for example `{ "Context": 1048576, "Parallel": 2 }`. It can set `Mode`, `Port`, `Context` and `Parallel`; the command line and the environment variables override it. |
 | `MODELS` | Environment variable: the checkpoint folder (default `models\`). |
 | `-- ...` | Passed on to `tensorfold-native serve`. For example, `-- --host 172.20.128.1` listens on the WSL switch (WSL in NAT mode reaches it there), and `-- --host 0.0.0.0` listens beyond this machine (add `--api-key`). |
 
@@ -165,6 +167,32 @@ Checked:
 - **JPEG:** the same image as JPEG was also described correctly. libjpeg-turbo 3.1.4.1 came from the official
   installer, which put it in `C:\libjpeg-turbo64`.
 - **Not checked:** images against a reference implementation.
+
+## Long context
+
+The model's window is 1,048,576 tokens, and this build serves all of it. The patched engine takes the 35B shape's
+window and uses plain RoPE with θ = 10⁷, as the checkpoint specifies. TensorFold's YaRN switch above 262,144 tokens
+belongs to the original Flash Next on Metal and does not apply here.
+
+**Memory.** Only 10 of the 40 layers use full attention; the other 30 are linear attention with a fixed-size state.
+So each stream's KV cache grows by about 25 KiB per token, or 1.6 GiB per 65,536 tokens, plus about 0.3 GiB fixed.
+
+| `serve.ps1 start` | Streams × window | Memory admitted |
+|---|---|---:|
+| (default) | 8 × 65,536 | 8 × 1.9 GiB |
+| `-Context 131072` | 8 × 131,072 | 8 × 3.5 GiB |
+| `-Context 1048576 -Parallel 2` | 2 × 1,048,576 | 2 × 25.8 GiB |
+
+The engine admits that memory against the GPU's pool at start and fills it as prompts grow. With 96 GB assigned and
+the image tower loaded, two full-length streams leave about 14 GiB spare. To make a setting this machine's default,
+put it into `serve.local.json`.
+
+Checked with `-Context 1048576 -Parallel 2` by finding a code hidden in a long log (needle in a haystack):
+- **One prompt of 306,579 tokens:** found. Prefill took 102 s (3,000 tok/s).
+- **Two prompts of 997,057 and 996,356 tokens at the same time,** with the codes at 50% and 15% depth: both found.
+  - The two prefills ran one after the other, about 9 minutes each (1,800 tok/s).
+  - Decode at that length ran at about 12 tok/s.
+  - GPU memory peaked at 77 GiB.
 
 ## Tool calling: tool-eval-bench
 
@@ -265,8 +293,7 @@ the patches out as CRLF, and `git am` would then fail.
   Windows. They are not needed here.
 - **The original recipe's model limits apply.** The MTP head stays loaded beside the drafter, activations run in BF16,
   and so on: see its [Limits](https://github.com/drowzeys/keys-TF-Qwen4-35B-NVFP4-DFlash2-DGX-Spark#limits).
-- **Not tested:** contexts above 65,536 tokens, the prompt cache with drafts, more than one GPU, and other RTX Spark
-  models or GPU memory sizes.
+- **Not tested:** the prompt cache with drafts, more than one GPU, and other RTX Spark models or GPU memory sizes.
 
 ## Credits
 
